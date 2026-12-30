@@ -65,12 +65,23 @@ jobs:
           fi
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           tested=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q app)")
+          platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$tested")
+          push_args=()
           for tag in "$GITHUB_SHA" latest; do
             docker tag "$tested" "$image:$tag"
-            if ! docker push "$image:$tag"; then
-              echo "::error::Push failed for $image:$tag. If denied, check Package settings > Manage Actions access > $GITHUB_REPOSITORY > Write."
-              exit 1
+            if docker push "${push_args[@]}" "$image:$tag"; then
+              continue
             fi
+            # Keep both tags on the same manifest format. Only retry the first tag.
+            if [[ "$tag" == "$GITHUB_SHA" ]]; then
+              echo "::warning::Default push failed. Retrying the tested $platform image without the index or attestations."
+              push_args=(--platform "$platform")
+              if docker push "${push_args[@]}" "$image:$tag"; then
+                continue
+              fi
+            fi
+            echo "::error::Push failed for $image:$tag. If denied, check Package settings > Manage Actions access > $GITHUB_REPOSITORY > Write."
+            exit 1
           done
       - if: always()
         run: docker compose down -v
