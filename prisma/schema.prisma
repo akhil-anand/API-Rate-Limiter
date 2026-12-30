@@ -1,0 +1,34 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Algorithm {
+  fixed
+  sliding
+  token
+}
+
+model Policy {
+  name      String    @id @db.VarChar(48)
+  algorithm Algorithm
+  capacity  Int
+  seconds   Int
+  version   Int       @default(1)
+  clients   Client[]
+}
+
+model Client {
+  id         String  @id @default(uuid()) @db.Uuid
+  name       String  @unique @db.VarChar(64)
+  digest     String  @unique @db.Char(64)
+  policyName String  @db.VarChar(48)
+  policy     Policy  @relation(fields: [policyName], references: [name])
+  revoked    Boolean @default(false)
+
+  @@index([policyName])
+}
